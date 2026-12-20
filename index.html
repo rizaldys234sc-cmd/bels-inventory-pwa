@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080808">
+  <meta name="description" content="BELS Perfume Inventory Management">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BELS Inventory">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/bels-icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/bels-icon-192.png">
+  <title>BELS Inventory</title>
+  <style>
+    :root{color-scheme:dark;--gold:#d6ad42;--gold2:#f2d77b;--black:#080808;--panel:#141414;--line:#333;--muted:#a7a7a7}
+    *{box-sizing:border-box}
+    html,body{margin:0;width:100%;height:100%;background:var(--black);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+    #app{position:fixed;inset:0;background:var(--black);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+    #belsFrame{display:none;width:100%;height:100%;border:0;background:#f4f5f7}
+    #setup{height:100%;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at 50% 25%,#30250b 0,#111 40%,#050505 100%)}
+    .panel{width:min(100%,440px);border:1px solid #594619;border-radius:22px;padding:28px 24px;background:linear-gradient(160deg,#191919,#090909);box-shadow:0 20px 70px #000a;text-align:center}
+    .logo{width:120px;height:120px;object-fit:contain;display:block;margin:0 auto 16px;border-radius:24px}
+    h1{margin:0;color:var(--gold2);font-size:22px;letter-spacing:2px}
+    .sub{margin:8px 0 24px;color:#c8c0a6;font-size:12px;letter-spacing:1.6px}
+    label{display:block;text-align:left;color:#e5d8ae;font-size:12px;font-weight:650;margin:0 0 8px}
+    input{width:100%;border:1px solid #655126;background:#090909;color:#fff;border-radius:12px;padding:14px;font:14px system-ui;outline:none}
+    input:focus{border-color:var(--gold2);box-shadow:0 0 0 3px #d6ad4228}
+    button{border:0;border-radius:12px;background:linear-gradient(135deg,#f2d77b,#b88721);color:#171006;font-weight:800;padding:14px 18px;font-size:14px;width:100%;margin-top:14px;cursor:pointer}
+    .hint{color:var(--muted);font-size:11px;line-height:1.6;margin:14px 0 0}
+    #error{display:none;color:#ffb4aa;font-size:12px;line-height:1.5;text-align:left;margin-top:12px}
+    #manage{display:none;position:fixed;z-index:5;right:10px;top:calc(env(safe-area-inset-top) + 10px);width:42px;height:42px;padding:0;border:1px solid #b88b37;background:#17130a;color:#f4d77d;border-radius:50%;font-size:19px;box-shadow:0 4px 16px #0008}
+    #install{display:none;margin-top:10px;background:#eee;color:#171006}
+    #offline{display:none;position:fixed;inset:auto 12px calc(env(safe-area-inset-bottom) + 12px);z-index:6;padding:10px 14px;border-radius:12px;background:#241d0c;color:#f5dda0;border:1px solid #70551d;text-align:center;font-size:12px}
+  </style>
+</head>
+<body>
+<div id="app">
+  <section id="setup">
+    <div class="panel">
+      <img class="logo" src="./icons/bels-icon-192.png" alt="BELS Perfume">
+      <h1>BELS INVENTORY</h1>
+      <div class="sub">PERFUME · STOCK MANAGEMENT</div>
+      <form id="urlForm">
+        <label for="appUrl">URL Google Apps Script BELS (/exec)</label>
+        <input id="appUrl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="url" required>
+        <button type="submit">BUKA APLIKASI BELS</button>
+      </form>
+      <button id="install" type="button">INSTALL BELS APP</button>
+      <div id="error" role="alert"></div>
+      <p class="hint">Masukkan URL Web App BELS yang biasa digunakan. URL disimpan hanya pada perangkat ini. PIN dan data inventory tetap diproses oleh aplikasi BELS.</p>
+    </div>
+  </section>
+  <iframe id="belsFrame" title="BELS Inventory Management" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+  <button id="manage" type="button" aria-label="Pengaturan aplikasi" title="Pengaturan URL">⚙</button>
+  <div id="offline">Koneksi internet diperlukan untuk memuat data inventory BELS.</div>
+</div>
+<script>
+(() => {
+  'use strict';
+  const KEY = 'bels_inventory_apps_script_url_v1';
+  const setup = document.getElementById('setup');
+  const form = document.getElementById('urlForm');
+  const input = document.getElementById('appUrl');
+  const frame = document.getElementById('belsFrame');
+  const manage = document.getElementById('manage');
+  const error = document.getElementById('error');
+  const installButton = document.getElementById('install');
+  let installPrompt = null;
+
+  function validAppsScriptUrl(value) {
+    try {
+      const u = new URL(value);
+      return u.protocol === 'https:' && u.hostname === 'script.google.com' && /\/macros\/s\/[^/]+\/exec\/?$/.test(u.pathname);
+    } catch (_) { return false; }
+  }
+  function showSetup(message) {
+    frame.style.display = 'none';
+    setup.style.display = 'flex';
+    manage.style.display = 'none';
+    input.value = localStorage.getItem(KEY) || '';
+    error.textContent = message || '';
+    error.style.display = message ? 'block' : 'none';
+  }
+  function openApp(value) {
+    if (!validAppsScriptUrl(value)) {
+      showSetup('URL tidak valid. Gunakan URL Web App Google Apps Script yang berakhiran /exec.');
+      return;
+    }
+    localStorage.setItem(KEY, value);
+    setup.style.display = 'none';
+    frame.style.display = 'block';
+    manage.style.display = 'block';
+    document.getElementById('offline').style.display = navigator.onLine ? 'none' : 'block';
+    if (frame.src !== value) frame.src = value;
+  }
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    openApp(input.value.trim());
+  });
+  manage.addEventListener('click', () => showSetup('Perbarui URL Web App jika alamat deployment BELS berubah.'));
+  window.addEventListener('online', () => { document.getElementById('offline').style.display = 'none'; });
+  window.addEventListener('offline', () => { document.getElementById('offline').style.display = 'block'; });
+
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    installPrompt = event;
+    installButton.style.display = 'block';
+  });
+  installButton.addEventListener('click', async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    installPrompt = null;
+    installButton.style.display = 'none';
+  });
+  window.addEventListener('appinstalled', () => {
+    installButton.style.display = 'none';
+    installPrompt = null;
+  });
+
+  const saved = localStorage.getItem(KEY);
+  if (saved) openApp(saved); else showSetup('Masukkan URL /exec BELS untuk menghubungkan aplikasi.');
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(err => console.warn('Service worker tidak aktif:', err)));
+  }
+})();
+</script>
+</body>
+</html>
